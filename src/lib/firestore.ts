@@ -111,17 +111,32 @@ export function subscribeBuyers(onData: (buyers: Buyer[]) => void): Unsubscribe 
  */
 export async function ensureUserWorkspace(
   uid: string,
-  profile: { displayName: string; email: string | null; photoURL: string | null },
+  profile: { displayName: string; email: string | null; photoURL: string | null; role?: string },
   options?: { force?: boolean }
-): Promise<void> {
+): Promise<{ role: string }> {
   const store = db();
-  if (!store) return;
+  const defaultRole = profile.role || 'farmer';
+  if (!store) return { role: defaultRole };
+
+  // Buyers are shared across users — seed the catalog once per project.
+  const buyersSnap = await getDocs(
+    query(collection(store, COLLECTIONS.buyers), limit(1))
+  );
+  if (buyersSnap.empty) {
+    const buyersBatch = writeBatch(store);
+    FIXTURE_BUYERS.forEach((b) =>
+      buyersBatch.set(doc(store, COLLECTIONS.buyers, b.id), { ...b })
+    );
+    await buyersBatch.commit();
+  }
+
   const userRef = doc(store, COLLECTIONS.users, uid);
   const existing = await getDoc(userRef);
   if (!existing.exists() || options?.force) {
     const batch = writeBatch(store);
     batch.set(userRef, {
       ...profile,
+      role: defaultRole,
       createdAt: new Date().toISOString(),
       seededWith: 'demo-dataset',
     });
@@ -143,18 +158,10 @@ export async function ensureUserWorkspace(
       })
     );
     await batch.commit();
-  }
-
-  // Buyers are shared across users — seed once per project.
-  const buyersSnap = await getDocs(
-    query(collection(store, COLLECTIONS.buyers), limit(1))
-  );
-  if (buyersSnap.empty) {
-    const batch = writeBatch(store);
-    FIXTURE_BUYERS.forEach((b) =>
-      batch.set(doc(store, COLLECTIONS.buyers, b.id), { ...b })
-    );
-    await batch.commit();
+    return { role: defaultRole };
+  } else {
+    const data = existing.data();
+    return { role: (data?.role as string) || defaultRole };
   }
 }
 

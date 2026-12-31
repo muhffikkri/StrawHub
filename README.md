@@ -82,11 +82,13 @@ npm run seed:firestore   # seed Firestore with the demo dataset (admin SDK)
 
 1. **Create a Firebase project** at <https://console.firebase.google.com> and add
    a **Web app** (Project settings → Your apps).
-2. **Enable Google Sign-In:** Authentication → Sign-in method → Google.
-   Copy the **Web client ID** shown under *Web SDK configuration*.
-   In Google Cloud Console → Credentials → that OAuth client, add an authorized
-   redirect URI for Expo Go:
-   `https://auth.expo.io/@<your-expo-username>/strawhub`.
+2. **Enable the sign-in providers:** Authentication → Sign-in method →
+   - **Google** — copy the **Web client ID** shown under *Web SDK configuration*.
+     In Google Cloud Console → Credentials → that OAuth client, add an authorized
+     redirect URI for Expo Go:
+     `https://auth.expo.io/@<your-expo-username>/strawhub`.
+   - **Email/Password** — enable the first option (“Email/Password”). Without it,
+     email login fails with `auth/operation-not-allowed`.
 3. **Enable Firestore:** Build → Firestore Database → Create database.
 4. **Deploy security rules** (owner-scoped, see `firestore.rules`):
    ```bash
@@ -106,6 +108,39 @@ npm run seed:firestore   # seed Firestore with the demo dataset (admin SDK)
 Sessions persist in AsyncStorage: once signed in, an active token bypasses the
 login screen on restart. Signing out clears both the Firebase session and the
 stored profile.
+
+### Email/password login and the same user/role
+
+Firebase keeps one account per email address. To make email/password sign-in
+resolve to the **same user** as Google sign-in, the password must be attached to
+that account (not used to create a second one):
+
+1. Sign in with **Google**, then on Home tap **Tambahkan kata sandi** and save a
+   password (uses `linkWithCredential`). The UID stays the same, so the role in
+   `users/{uid}` and all `ownerId` data are unchanged.
+2. Or set it for an existing Google account from an admin machine:
+
+   ```bash
+   FIREBASE_SERVICE_ACCOUNT=./service-account.json \
+     npm run auth:set-password -- --email farmer@example.com --password 'secret123'
+   ```
+
+   The script looks the account up by email, prints its UID and current role, and
+   never creates a new account.
+
+Afterwards, entering that email and password on the login screen signs into the
+same UID — and therefore the same role — as Google sign-in. We cannot read or
+reuse the password the user typed into Google; a password has to be set
+explicitly by one of the two flows above.
+
+**Password account created first:** before calling Firebase, the app reads the
+email from the Google ID token and checks its sign-in methods. If the email is
+already password-only (or Google reports
+`auth/account-exists-with-different-credential`), the login screen asks for the
+existing account password and calls `linkWithCredential` to attach Google to
+that **same** account — providers are merged, never overwritten. The original
+display name is restored after the merge, so the name you registered with is
+kept. Both buttons then open the identical UID, role, name, and data.
 
 Collections: `users/{uid}`, `buyers/{id}`, `residueRecords/{id}`,
 `transactions/{id}`, `transactionEvents/{id}`. Every record carries `ownerId`

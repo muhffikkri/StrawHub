@@ -15,6 +15,7 @@ import {
   StatusBadge,
   VerificationBadge,
 } from '@/components/ui';
+import { LinkEmailPasswordCard } from '@/components/link-email-password';
 import { Fonts, Radius, Spacing, Typography } from '@/constants/theme';
 import { activeDeals, summarizeOperations } from '@/domain/impact';
 import { useAppTheme } from '@/hooks/use-app-theme';
@@ -63,6 +64,8 @@ export default function HomeScreen() {
         </View>
         <GhostButton label="Sign out" tone="danger" onPress={signOut} />
       </Card>
+
+      <LinkEmailPasswordCard />
 
       <PrimaryButton label="Register residue" onPress={() => router.push('/register')} />
 
